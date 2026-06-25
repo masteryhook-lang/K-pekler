@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8" />
+<title>Notes + Kategorie + Wyszukiwarka</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  padding: 20px;
+}
+
+input, button, select {
+  padding: 8px;
+  margin: 4px;
+}
+
+.category {
+  border: 1px solid #ccc;
+  margin-top: 15px;
+  border-radius: 6px;
+}
+
+.category-header {
+  background: #f0f0f0;
+  padding: 10px;
+  display: flex;
+  justify-content: space-between;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.category-content {
+  display: none;
+  padding: 10px;
+}
+
+.item {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 0;
+}
+
+button {
+  cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Notes + Kategorie</h2>
+
+<input id="searchInput" placeholder="Szukaj..." />
+
+<br>
+
+<input id="catName" placeholder="Nowa kategoria">
+<button id="addCatBtn">Dodaj kategorię</button>
+
+<hr>
+
+<select id="categorySelect"></select>
+<input id="textInput" placeholder="Wpisz tekst">
+<button id="addItemBtn">Dodaj</button>
+
+<div id="app"></div>
+
+<script>
+
+let data = JSON.parse(localStorage.getItem("appData") || "[]");
+let searchQuery = "";
+
+// ================= SAVE =================
+function save() {
+  localStorage.setItem("appData", JSON.stringify(data));
+}
+
+// ================= COPY (BRAVE SAFE) =================
+function copyText(text) {
+  // 1. próbuj nowoczesnego API
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+  } else {
+    fallbackCopy(text);
+  }
+}
+
+// 2. fallback (DZIAŁA NA BRAVE / ACODE / FILE://)
+function fallbackCopy(text) {
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.left = "-9999px";
+  textarea.style.top = "-9999px";
+  textarea.style.opacity = "0";
+
+  document.body.appendChild(textarea);
+
+  textarea.focus();
+  textarea.select();
+  textarea.setSelectionRange(0, textarea.value.length);
+
+  try {
+    document.execCommand("copy");
+  } catch (e) {}
+
+  document.body.removeChild(textarea);
+}
+
+// ================= TOGGLE =================
+function toggle(el) {
+  el.style.display = el.style.display === "block" ? "none" : "block";
+}
+
+// ================= CATEGORY =================
+function addCategory() {
+  const name = document.getElementById("catName").value.trim();
+  if (!name) return;
+
+  if (data.some(c => c.name === name)) return;
+
+  data.push({ name, items: [] });
+  document.getElementById("catName").value = "";
+
+  save();
+  render();
+}
+
+// ================= ITEM =================
+function addItem() {
+  const catName = document.getElementById("categorySelect").value;
+  const text = document.getElementById("textInput").value.trim();
+
+  if (!catName || !text) return;
+
+  const cat = data.find(c => c.name === catName);
+  if (!cat) return;
+
+  cat.items.push(text);
+  document.getElementById("textInput").value = "";
+
+  save();
+  render();
+}
+
+// ================= MOVE =================
+function moveUp(i) {
+  if (i <= 0) return;
+  [data[i-1], data[i]] = [data[i], data[i-1]];
+  save();
+  render();
+}
+
+function moveDown(i) {
+  if (i >= data.length - 1) return;
+  [data[i+1], data[i]] = [data[i], data[i+1]];
+  save();
+  render();
+}
+
+// ================= DELETE CATEGORY =================
+function deleteCategory(i) {
+  const ok = confirm(`Usunąć kategorię "${data[i].name}"?`);
+  if (!ok) return;
+
+  data.splice(i, 1);
+  save();
+  render();
+}
+
+// ================= DELETE ITEM =================
+function deleteItem(catIndex, itemIndex) {
+  const ok = confirm("Usunąć ten element?");
+  if (!ok) return;
+
+  data[catIndex].items.splice(itemIndex, 1);
+  save();
+  render();
+}
+
+// ================= SELECT =================
+function updateSelect() {
+  const select = document.getElementById("categorySelect");
+  select.innerHTML = "";
+
+  data.forEach(c => {
+    const opt = document.createElement("option");
+    opt.value = c.name;
+    opt.textContent = c.name;
+    select.appendChild(opt);
+  });
+}
+
+// ================= SEARCH =================
+document.getElementById("searchInput").addEventListener("input", (e) => {
+  searchQuery = e.target.value.toLowerCase().trim();
+  render();
+});
+
+// ================= RENDER =================
+function render() {
+  const app = document.getElementById("app");
+  app.innerHTML = "";
+
+  data.forEach((cat, i) => {
+
+    const categoryMatch = cat.name.toLowerCase().includes(searchQuery);
+
+    const filteredItems = cat.items.filter(item =>
+      item.toLowerCase().includes(searchQuery)
+    );
+
+    if (searchQuery && !categoryMatch && filteredItems.length === 0) {
+      return;
+    }
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "category";
+
+    const header = document.createElement("div");
+    header.className = "category-header";
+
+    const title = document.createElement("div");
+    title.textContent = cat.name;
+
+    const controls = document.createElement("div");
+
+    const up = document.createElement("button");
+    up.textContent = "▲";
+    up.onclick = (e) => { e.stopPropagation(); moveUp(i); };
+
+    const down = document.createElement("button");
+    down.textContent = "▼";
+    down.onclick = (e) => { e.stopPropagation(); moveDown(i); };
+
+    const del = document.createElement("button");
+    del.textContent = "🗑";
+    del.onclick = (e) => {
+      e.stopPropagation();
+      deleteCategory(i);
+    };
+
+    controls.appendChild(up);
+    controls.appendChild(down);
+    controls.appendChild(del);
+
+    header.appendChild(title);
+    header.appendChild(controls);
+
+    const content = document.createElement("div");
+    content.className = "category-content";
+
+    header.onclick = () => {
+      content.style.display =
+        content.style.display === "block" ? "none" : "block";
+    };
+
+    filteredItems.forEach(item => {
+
+      const itemIndex = cat.items.indexOf(item);
+
+      const row = document.createElement("div");
+      row.className = "item";
+
+      const text = document.createElement("span");
+      text.textContent = item;
+
+      const controls = document.createElement("div");
+
+      const copy = document.createElement("button");
+      copy.textContent = "Kopiuj";
+      copy.onclick = () => copyText(item);
+
+      const delItem = document.createElement("button");
+      delItem.textContent = "🗑";
+      delItem.onclick = () => deleteItem(i, itemIndex);
+
+      controls.appendChild(copy);
+      controls.appendChild(delItem);
+
+      row.appendChild(text);
+      row.appendChild(controls);
+
+      content.appendChild(row);
+    });
+
+    wrapper.appendChild(header);
+    wrapper.appendChild(content);
+    app.appendChild(wrapper);
+  });
+
+  updateSelect();
+}
+
+// ================= EVENTS =================
+document.getElementById("addCatBtn").addEventListener("click", addCategory);
+document.getElementById("addItemBtn").addEventListener("click", addItem);
+
+// ================= INIT =================
+render();
+
+</script>
+
+</body>
+</html>
